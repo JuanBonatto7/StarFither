@@ -1,0 +1,227 @@
+Ingeniería de Software (3304)
+Proyecto v 2.0
+(basado en Starfighter de Jackie Wang, EECS University of York, Canadá)
+
+Background Story
+La guerra comenzó hace muchos años, y en ese tiempo, mucho ha cambiado. Gracias a la investigación dedicada, los Starfighters de hoy en día son modulares, con partes personalizables para armamento, defensa y propulsión para adaptarse a cualquier rol de combate. La recuperación de componentes enemigos—orbes y focos—incluso ha desbloqueado habilidades especiales únicas. Nuestra comprensión del enemigo también se ha profundizado a través de un enfrentamiento implacable, lo que llevó a la clasificación de cinco tipos de unidades: el básico Grunt (Soldado), su variante superior Fighter (Caza), el gran Carrier (Portador) que asola el campo de batalla con drones Interceptor (que actúan como escudos vivientes), y el masivo Pylon (Torre), clase de apoyo que cura a sus aliados. Estos enemigos ahora demuestran comportamientos adaptativos, respondiendo a la presencia y tácticas del Starfighter. En consecuencia, la simulación del Starfighter anterior debe actualizarse para reflejar estas nuevas tecnologías e inteligencia.
+
+Game Setup and Core Concepts
+El software, una vez lanzado, tiene varios estados para su progresión. La secuencia lógica es que se comienza en un estado not-started (no iniciado), se pasa a la etapa setup (configuración) (que a su vez consta de cinco estados) antes de pasar a un estado in-game (en juego). A continuación, describimos cada uno de estos estados.
+
+1. estado not-started: se llega a este estado tan pronto como se lanza el software.
+
+2. etapa setup: Invocar el comando play (jugar) mueve al jugador del estado not-started al comienzo de la etapa setup. La etapa setup consta de cinco estados: weapon setup (configuración de arma), armour setup (configuración de armadura), engine setup (configuración de motor), power setup (configuración de potencia), setup summary (resumen de configuración).
+
+a. La navegación entre cada estado en la etapa setup se realiza a través de los comandos setupBack (retroceder configuración) y setupNext (avanzar configuración). Cada uno de estos comandos tiene un parámetro entero entre 1 y 5. Usar el comando setupBack o setupNext mueve el estado del estado actual, respectivamente, hacia atrás o hacia adelante por la cantidad entera especificada de estados. En consecuencia, ir antes del estado weapon setup (p. ej., invocar setupBack(2) cuando el estado actual es armour setup, el 2° estado de configuración) lo llevará de vuelta al estado not-started. De manera similar, ir más allá del estado setup summary (p. ej., invocar setupNext(4) cuando el estado actual es armour setup) lo llevará al estado in-game. Por ejemplo, supongamos que después de invocar el comando play inicialmente, invocamos lo siguiente en secuencia: setupNext(2), setupBack(1) y setupNext(5). ¿Cuáles serán los estados intermedios?
+i. Comenzamos en weapon setup debido al comando play.
+ii. Al invocar setupNext(2), pasamos al estado engine setup, que está dos estados por delante de weapon setup.
+iii. Al invocar setupBack(1), retrocedemos un estado, que es armour setup.
+iv. Al invocar setupNext(5), dado que setup summary está 3 estados por delante del estado actual (armour setup), vamos más allá del estado setup summary y llegamos al estado in-game.
+También es posible invocar el comando abort (abortar) para salir de la etapa setup y volver al estado not-started.
+
+b. Excepto por el estado setup summary, cada uno de los otros cuatro estados de la etapa setup permite al jugador elegir el equipo (es decir, arma, armadura, motor y potencia) para el Starfighter. Por defecto, la opción 1 está seleccionada para el arma, la armadura, el motor y la potencia. Al invocar el comando setup select (seleccionar configuración). El comando setup select toma como entrada un entero entre 1 y 5 y selecciona la opción correspondiente mostrada para ese estado particular en la etapa setup. El equipo seleccionado se conserva; se puede sobrescribir el equipo seleccionado invocando el comando setup select; el historial del equipo seleccionado se borra solo cuando se termina el software. Esto significa que si se elige un cierto equipo y se sale de la etapa setup, la próxima vez que se ingrese a la etapa setup, ese cierto equipo estará seleccionado por defecto. El setup summary resume con qué equipo el Starfighter está entrando en el juego. Hay 5 tipos diferentes de armas, 4 tipos diferentes de armadura, 3 tipos diferentes de motores y 5 tipos diferentes de potencia. Armas, armadura y motores comparten algunos atributos comunes (ver abajo). Los valores de los atributos para cada arma, armadura y motor, junto con los errores correspondientes a seleccionar una opción de equipo no válida, se pueden encontrar más adelante en este documento. Los valores de los atributos finales del Starfighter, al entrar en el estado in-game, son la suma de sus partes. Los atributos que el arma, la armadura y el motor tienen en común incluyen:
+
+i. Health (Salud): Representa la integridad máxima de la entidad (p. ej., Starfighter, Grunt), también conocida como la salud total. El valor de salud actual de una entidad tiene el límite inferior de 0 y el límite superior de este valor máximo de Health. Si la salud actual cae a 0, la entidad es destruida. Tenga en cuenta que en el juego, solo para el Starfighter, es posible que su valor de salud actual exceda este valor máximo de Health mediante el uso de una power (potencia).
+ii. Energy (Energía): Representa la energía máxima del Starfighter, también conocida como la energía total. Tenga en cuenta que la energía actual no puede exceder la energía total (excepto cuando se usa una potencia). Se requiere energía para que el Starfighter se mueva, para usar una potencia o para disparar proyectiles.
+iii. Regen (para regeneración): Hay dos números.
+1. El primer número representa la cantidad de salud actual que el Starfighter gana por turno pasivamente (regeneración de salud). Recuerde que la salud actual no puede exceder la salud total, por lo que la regeneración solo funciona hasta el valor de salud total (excepto con el uso de una potencia).
+2. El segundo número es para la regeneración de energía y funciona de la misma manera que la salud (con respecto al valor de Energy anterior).
+Nota: Regen es el valor base para que tenga lugar el proceso de regeneración (de salud o energía).
+iv. Armour (Armadura): Si el Starfighter y un proyectil colisionan, el daño hecho al Starfighter es el daño del proyectil menos la armadura del Starfighter. La armadura no tiene ningún efecto de cancelación en colisiones con no-proyectiles.
+v. Vision (Visión): Representa cuántos espacios de distancia, en el tablero, el Starfighter puede ver desde su ubicación actual. Por ejemplo, si el Starfighter está en [3,0], para ver qué entidad está en [2,2], se necesita una visión de 3 (1 vertical + 2 horizontal) o más. Los espacios más allá del rango de visión del Starfighter se conocen como en la niebla de guerra (*fog of war*). En el tablero, se representan con un símbolo **?**.
+vi. Move (Movimiento): Representa cuántos espacios de distancia el Starfighter puede moverse desde su ubicación actual (asumiendo que tiene suficiente energía). El cálculo de la distancia es el mismo que el cálculo de la visión: distancia vertical más distancia horizontal en términos de espacios.
+vii. Move Cost (Costo de Movimiento): Representa cuántas unidades de energía le cuesta al Starfighter moverse 1 espacio. Si el costo de movimiento es 5 y hacemos un movimiento de [0,0] a [3,2], costaría 25 unidades de energía: 5 espacios (3 vertical + 2 horizontal) x 5.
+
+3. estado in-game: es cuando el juego ha comenzado. Ver secciones posteriores.
+
+Weapon Types (Tipos de Arma)
+El arma elegida juega un papel en cómo el comando fire (disparar) del Starfighter afecta el tablero cuando se usa en el juego. Cada arma tiene los atributos compartidos descritos anteriormente (p. ej., salud, energía). Además, cada arma tiene otros atributos que determinan: 1) el costo de salud o energía para disparar los proyectiles; y 2) el daño base de los proyectiles (cuando colisionan con otras entidades). Estos atributos también se pueden encontrar más adelante en este documento. Aquí describimos:
+* Cuando el Starfighter dispara, cuántos proyectiles se generan y dónde se generan.
+* Después de generarse, asumiendo que los proyectiles amigos todavía están en el tablero, en cada turno posterior, cómo actúan los proyectiles amigos también depende del arma seleccionada.
+
+Hay 5 tipos diferentes de arma:
+* **Standard (Estándar)**: Se genera un proyectil. Aparece a la derecha del Starfighter. Por ejemplo, si el Starfighter está en [0,1], el proyectil aparece en [0,2]. En cada turno posterior, el proyectil se mueve 5 unidades a la derecha.
+* **Spread (Dispersión)**: Se generan tres proyectiles:
+    * El primero se genera en la parte superior derecha del Starfighter, el segundo a la derecha del Starfighter, mientras que el último proyectil se genera en la parte inferior derecha del Starfighter. Por ejemplo: Si el Starfighter está en [3,3], los proyectiles aparecen en [2,4], [3,4] y [4,4] en ese orden.
+    * En cada turno posterior, los proyectiles se mueven 1 unidad en la dirección en la que se generaron en relación con el Starfighter cuando disparó. Por ejemplo, el proyectil en [2,4] se moverá hacia arriba a la derecha a [1,5] mientras que el proyectil en [3,4] se moverá a [3,5].
+    * Nota. Recuerde cómo viaja el Starfighter en diagonal: vertical primero, luego horizontal. Contraste esto con cómo un proyectil viaja en diagonal (que es un movimiento diagonal real). Por ejemplo, si hubiera una entidad en [1,4], no ocurrirá ninguna colisión con el proyectil que viaja de [2,4] a [1,5]. Por otro lado, si el Starfighter fuera a viajar de [2,4] a [1,5], primero viajaría verticalmente a [1,4], lo que resultaría en una colisión.
+* **Snipe (Francotirador)**: Se genera un proyectil. Aparece a la derecha del Starfighter. Por ejemplo, si el Starfighter está en [0,1], el proyectil aparece en [0,2]. En cada turno posterior, el proyectil se mueve 8 unidades a la derecha. A diferencia de todos los demás proyectiles, este proyectil viaja "teletransportándose" a la ubicación final. Más precisamente, si hay alguna entidad a lo largo del camino horizontal hacia la ubicación objetivo, el proyectil no colisionará con ninguna de esas entidades a menos que haya una entidad en la ubicación objetivo (que está 8 unidades a la derecha de la ubicación inicial).
+* **Rocket (Cohete)**: Se generan dos proyectiles. El primero se genera en la parte superior izquierda del Starfighter mientras que el segundo proyectil se genera en la parte inferior izquierda del Starfighter. Por ejemplo, si el Starfighter está en [1,1], los proyectiles aparecen en [0,0] y [2,0] en ese orden. En cada turno posterior, los proyectiles comienzan a moverse 1 unidad a la derecha y duplican el movimiento en cada turno. Si el Starfighter está en la primera columna y dispara, los proyectiles se generarán fuera del tablero detrás de ellos, en cuyo caso todavía les asignamos IDs. Sin embargo, en el siguiente turno, dado que estos proyectiles ya están fuera del tablero, no los rastreamos, lo que significa que no se moverán hacia el tablero.
+* **Splitter (Divisor)**: Se genera un proyectil. Aparece a la derecha del Starfighter. Por ejemplo, si el Starfighter está en [0,1], el proyectil aparece en [0,2]. El proyectil no se mueve.
+
+### Atributos Añadidos al StarFighter
+
+Los siguientes valores se suman a los atributos base del StarFighter (Health, Energy, Regen, Armour, Vision, Move y Move Cost) al seleccionar el equipo.
+
+**Armas**
+
+| Arma | Health | Energy | HealthRegen | EnergyRegen | Armour | Vision | Move | MoveCost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **StandardWeapon** | 100 | 25 | 1 | 1 | 1 | 4 | 2 | 1 |
+| **RocketWeapon** | 90 | 20 | 1 | 3 | 0 | 4 | 2 | 3 |
+| **SnipeWeapon** | 90 | 40 | 0 | 2 | 1 | 6 | 1 | 3 |
+| **SplitterWeapon** | 120 | 35 | 2 | 1 | 1 | 3 | 1 | 2 |
+| **SpreadWeapon** | 100 | 10 | 1 | 1 | 1 | 2 | 3 | 0 |
+
+**Armaduras**
+
+| Armadura | Health | Energy | HealthRegen | EnergyRegen | Armour | Vision | Move | MoveCost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **LightPlating** | 80 | 30 | 1 | 2 | 5 | 2 | 3 | 1 |
+| **MediumPlating** | 100 | 25 | 1 | 1 | 8 | 1 | 2 | 3 |
+| **HeavyPlating** | 135 | 20 | 2 | 1 | 12 | 0 | 1 | 4 |
+| **ReactiveArmour** | 90 | 40 | 3 | 3 | 8 | 1 | 3 | 4 |
+
+**Motores**
+
+| Motor | Health | Energy | HealthRegen | EnergyRegen | Armour | Vision | Move | MoveCost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **BoostEngine** | 60 | 70 | 1 | 3 | 1 | 2 | 4 | 0 |
+| **StandarEngine** | 100 | 100 | 2 | 2 | 1 | 3 | 2 | 2 |
+| **TacticalEngine** | 90 | 150 | 1 | 2 | 1 | 3 | 2 | 1 |
+
+---
+
+Specials (Especiales)
+Hay 5 tipos diferentes de especial/potencia que un Starfighter puede tener. Las potencias pueden usarse en el juego a través del comando special (especial) del Starfighter. El costo, el tipo de costo y una breve descripción de cada tipo de potencia se pueden encontrar más adelante en este documento. A continuación se muestra una descripción más detallada de cada potencia.
+
+* **Recall (Retirada)**: Cuando comienzas un juego, el Starfighter se genera en una ubicación determinada. Cuando se usa este especial, teletransporta al Starfighter a esa ubicación. A diferencia del movimiento, aún puedes usar este comando si el Starfighter va a ser teletransportado a la misma ubicación. Asegúrate de tener en cuenta las colisiones en la ubicación de generación.
+* **Repair (Reparación)**: Aumenta la salud actual en 50 unidades. Este es el único caso en el que la salud actual puede exceder la salud total para un Starfighter.
+* **Overcharge (Sobrecarga)**: Esto es sacrificar salud actual para ganar energía actual. Esto depende de la cantidad de salud actual gastada. Utilizará hasta 50 de salud actual siempre que el Starfighter no sea destruido para convertirla en energía actual. La conversión es: 1 de salud actual por 2 de energía actual. Por ejemplo: Si tienes 1 de salud actual, 0 de salud actual se convertirá en 0 de energía actual. Si tienes 11 de salud actual, 10 de salud actual se convertirán en 20 de energía actual, y aún queda 1 de salud actual. Si tienes 100 de salud actual, 50 de salud actual se convertirán en 100 de energía actual, y aún quedan 50 de salud actual. Este es el único caso en el que la energía actual puede exceder la energía total para un Starfighter.
+* **Deploy Drones (Desplegar Drones)**: Limpia todos los proyectiles en el tablero. El orden de eliminación es de los proyectiles que se generaron más temprano a los más tarde.
+* **Orbital Strike (Ataque Orbital)**: Todos los enemigos reciben 100 de daño, reducido por su valor de armadura. Supongamos que un enemigo tiene 15 de armadura, recibirá 85 (es decir, $100-15$) de daño. El orden en que reciben daño es de los enemigos que se generaron más temprano a los más tarde.
+
+Enemies (Enemigos)
+Hay varios tipos de enemigos y tienen atributos compartidos, que incluyen:
+* health (salud total)
+* regen (regeneración de salud por turno)
+* armour (que mitiga el daño: un punto de daño por un punto de armadura para la colisión con un proyectil amigo o un Ataque Orbital por el Starfighter)
+* vision (que funciona de la misma manera que la visión del Starfighter)
+* seen by Starfighter (visto por el Starfighter) (si el enemigo está o no dentro de la visión del Starfighter; solo se actualiza en ciertas fases de un turno; ver Fase 4 y Fase 6)
+* can see Starfighter (puede ver al Starfighter) (si el Starfighter está o no dentro de la visión del enemigo; solo se actualiza en ciertas fases de un turno; ver Fase 4 y Fase 6)
+
+Los enemigos también pueden adelantarse a ciertos movimientos dependiendo de las acciones del Starfighter, y actuar de manera diferente dependiendo de si ven al Starfighter o no. Además, los enemigos generan otras entidades, y las entidades generadas no actúan en el turno en que se generan. Las entidades que se generan fuera del tablero deben tener un ID asociado, pero no es necesario rastrearlas.
+
+Aquí están los tipos de enemigos con sus valores de atributos iniciales y cómo actúan:
+
+1.  **Name: Grunt (Nombre: Soldado)**, Health: 100, Regen: 1, Armour: 1, Vision: 5.
+    * **Preemptive Action (Acción Preventiva)**: Si el Starfighter usa pass (pasar), aumenta la salud actual y la salud total en 10. Si el Starfighter usa un special (especial), aumenta la salud actual y la salud total en 20. El turno no termina en ninguno de los casos.
+    * **Action when Starfighter is not seen (Acción cuando el Starfighter no es visto)**: Se mueve 2 espacios a la izquierda. Si el Grunt todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Grunt. El proyectil generado se mueve 4 espacios a la izquierda por turno y tiene un daño base de 15.
+    * **Action when Starfighter is seen (Acción cuando el Starfighter es visto)**: Se mueve 4 espacios a la izquierda. Si el Grunt todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Grunt. El proyectil generado se mueve 4 espacios a la izquierda por turno y tiene un daño base de 15.
+
+2.  **Name: Fighter (Nombre: Caza)**, Health: 150, Regen: 5, Armour: 10, Vision: 10.
+    * **Preemptive Action**: Si el Starfighter usa fire (disparar), aumenta la armadura en 1 y no finaliza el turno. Si el Starfighter usa pass, se mueve 6 espacios a la izquierda. Si el Fighter todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Fighter. El proyectil generado se mueve 10 espacios a la izquierda por turno y tiene un daño base de 100. Finaliza el turno del Fighter.
+    * **Action when Starfighter is not seen**: Se mueve 3 espacios a la izquierda. Si el Fighter todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Fighter. El proyectil generado se mueve 3 espacios a la izquierda por turno y tiene un daño base de 20.
+    * **Action when Starfighter is seen**: Se mueve 1 espacio a la izquierda. Si el Fighter todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Fighter. El proyectil generado se mueve 6 espacios a la izquierda por turno y tiene un daño base de 50.
+
+3.  **Name: Carrier (Nombre: Portador)**, Health: 200, Regen: 10, Armour: 15, Vision: 15.
+    * **Preemptive Action**: Si el Starfighter usa un special, aumenta regen en 10 y no finaliza el turno. Si el Starfighter usa pass, se mueve 2 espacios a la izquierda. Si el Carrier todavía está en el tablero y no es destruido, genera dos Interceptors: uno directamente encima y luego uno directamente debajo. Finaliza el turno del Carrier.
+    * Nota. Si un enemigo está ocupando una ubicación de generación para el Interceptor, no generes el Interceptor. Si la ubicación de generación está fuera del tablero, trátalo de manera similar a un proyectil que se genera fuera del tablero. Esto significa generar el Interceptor (incluida la asignación de un ID, que se discutirá más adelante), pero no rastrear esa entidad ya que está fuera del tablero.
+    * **Action when Starfighter is not seen**: Se mueve 2 espacios a la izquierda.
+    * **Action when Starfighter is seen**: Se mueve 1 espacio a la izquierda. Si el Carrier todavía está en el tablero y no es destruido, genera un Interceptor directamente a la izquierda del Carrier.
+
+4.  **Name: Interceptor (Nombre: Interceptor)**, Health: 50, Regen: 0, Armour: 0, Vision: 5.
+    * **Preemptive Action**: Si el Starfighter usa fire, intenta mover el Interceptor verticalmente directamente a la fila en la que se encuentra el Starfighter antes de finalizar el turno del Interceptor. Más precisamente sobre el movimiento vertical:
+        i. **Case 1 (Caso 1)**. Si el Interceptor y el Starfighter están en diferentes columnas, entonces:
+            * Si el camino hacia la fila en la que se encuentra el Starfighter está despejado, entonces muévete a esa fila (sin colisionar con el Starfighter).
+            * Si hay al menos un enemigo ocupando el bloqueo del camino, muévete lo más cerca posible del primero (para evitar una colisión). En el camino hacia este primer enemigo ocupante, el Interceptor puede colisionar con proyectiles.
+            * Si no hay ningún enemigo ocupando el bloqueo del camino, pero hay uno o más proyectiles ocupantes, entonces el Interceptor colisiona con esos proyectiles.
+        ii. **Case 2 (Caso 2)**. Si el Interceptor y el Starfighter están en la misma columna, entonces:
+            * Si el camino hacia la ubicación del Starfighter está despejado, entonces colisiona con el Starfighter.
+            * Si hay al menos un enemigo ocupando el bloqueo del camino, muévete lo más cerca posible del primero (para evitar una colisión). En el camino hacia este primer enemigo ocupante, el Interceptor puede colisionar con proyectiles.
+            * Si no hay ningún enemigo ocupando el bloqueo del camino, pero hay uno o más proyectiles ocupantes, entonces el Interceptor collides con esos proyectiles antes de que pueda colisionar con el Starfighter.
+    * Nota para el Caso 1 y el Caso 2. El Interceptor puede ser destruido a lo largo del camino, debido a colisiones con proyectiles, en cuyo caso simplemente se retira del tablero sin continuar moviéndose a lo largo del camino.
+    * **Action when Starfighter is not seen**: Se mueve 3 espacios a la izquierda.
+    * **Action when Starfighter is seen**: Se mueve 3 espacios a la izquierda.
+
+5.  **Name: Pylon (Nombre: Torre)**, Health: 300, Regen: 0, Armour: 0, Vision: 5.
+    * **Preemptive Action**: Ninguna.
+    * **Action when Starfighter is not seen**: Se mueve 2 espacios a la izquierda. Si el Pylon todavía está en el tablero y no es destruido, entonces para cada enemigo dentro del rango de visión del Pylon (incluido él mismo), lo cura por 10 de salud actual. Tenga en cuenta que la salud actual no puede exceder la salud total al curar de esta manera.
+    * **Action when Starfighter is seen**: Se mueve 1 espacio a la izquierda. Si el Pylon todavía está en el tablero y no es destruido, dispara un proyectil que se genera directamente a la izquierda del Pylon. El proyectil generado se mueve 2 espacios a la izquierda por turno y tiene un daño base de 70.
+
+Symbols (Símbolos)
+A continuación se muestra la lista de símbolos que pueden aparecer en el tablero.
+* **?**: Representa la niebla de guerra, es decir, desde la perspectiva del Starfighter, las ubicaciones que están demasiado lejos para que el Starfighter vea qué entidad hay en esa ubicación.
+* **Espacio en blanco**: Este símbolo significa que la ubicación no está ocupada por ninguna entidad.
+* **G**: Este símbolo significa que la ubicación está ocupada por un Grunt (Soldado).
+* **F**: Este símbolo significa que la ubicación está ocupada por un Fighter (Caza).
+* **C**: Este símbolo significa que la ubicación está ocupada por un Carrier (Portador).
+* **1**: Este símbolo significa que la ubicación está ocupada por un Interceptor.
+* **P**: Este símbolo significa que la ubicación está ocupada por un Pylon (Torre).
+* **<**: Este símbolo significa que la ubicación está ocupada por un proyectil enemigo (disparado por algunos tipos de enemigos).
+* **S**: Este símbolo significa que la ubicación está ocupada por el Starfighter (que dispara proyectiles amigos).
+* **\***: Este símbolo significa que la ubicación está ocupada por un proyectil amigo.
+* **X**: Este símbolo significa que la ubicación es donde el Starfighter fue destruido. Este símbolo solo está presente cuando el juego termina debido a la destrucción del Starfighter.
+
+Entity IDs (IDs de Entidades)
+Cada entidad tiene un ID entero único asociado.
+* El Starfighter tiene un ID de 0.
+* Los proyectiles tienen un ID que comienza en -1, disminuyendo en 1 por cada nuevo proyectil (enemigo o amigo) generado.
+* Los enemigos tienen un ID que comienza en 1, aumentando en 1 por cada nuevo enemigo generado.
+* Los IDs se restablecen entre juegos, por lo que los contadores de IDs comienzan en 1 y -1 respectivamente para el próximo juego.
+
+A Turn of the Game (Un Turno del Juego)
+Un turno ocurre cuando el comando move (mover), pass (pasar), fire (disparar) o special (especial) se invoca con éxito (sin errores) cuando se está en el juego. Más adelante describimos las situaciones en las que tales comandos están bloqueados y, por lo tanto, su ejecución conduciría a un error. Un turno consta de múltiples fases.
+
+Phase 1: Friendly Projectiles Act (Fase 1: Los Proyectiles Amigos Actúan)
+Los proyectiles amigos (disparados por el Starfighter) en el tablero se mueven uno por uno, en orden del proyectil más antiguo al más nuevo (en términos de cuándo se generó el proyectil). El movimiento de cada proyectil amigo está determinado por el arma del Starfighter. Para el arma Snipe, los proyectiles se teletransportan directamente al destino, en lugar de viajar allí. Las posibles interacciones entre proyectiles amigos y otras entidades incluyen:
+* **Colisión con un proyectil enemigo**: Hay tres casos a considerar. Primero, si el daño del proyectil enemigo es mayor, el proyectil amigo se retira del tablero. El nuevo daño del proyectil enemigo es su daño restado por el daño del proyectil amigo. Segundo, si el daño del proyectil amigo es mayor, el proyectil enemigo se retira del tablero. El nuevo daño del proyectil amigo es su daño restado por el daño del proyectil enemigo. El proyectil amigo continúa su viaje a su destino final. Tercero, si los daños de ambos proyectiles son iguales, ambos se retiran del tablero.
+* **Colisión con un proyectil amigo**: El proyectil estacionario se retira del tablero. El daño del proyectil amigo en movimiento se suma con el daño del proyectil estacionario. El proyectil amigo en movimiento continúa su viaje a su destino final.
+* **Colisión con un enemigo**: El proyectil amigo se retira del tablero. Supongamos que el proyectil amigo tiene daño $d$, y el enemigo tiene salud actual $h$ y valor de armadura $a$. La salud actual del enemigo se actualiza a: $h - \max(d-a,0)$. Es decir, cuando $a\ge d$, no hay daño para la salud actual. Si la salud actual del enemigo se vuelve 0 o menos, entonces después de la colisión, el enemigo es destruido y se retira del tablero.
+* **Colisión con el Starfighter**: El proyectil amigo se retira del tablero. Supongamos que el proyectil amigo tiene daño $d$, y el Starfighter tiene salud actual $h$ y valor de armadura $a$. La salud actual del Starfighter se actualiza a: $h - \max(d-a,0)$. Es decir, cuando $a \ge d$, no hay daño para la salud actual. Si la salud actual del Starfighter se vuelve 0 o menos después de la colisión, el Starfighter es destruido y el juego termina. En este caso, establece la salud actual del Starfighter en 0, omite las acciones de los proyectiles amigos más nuevos y omite el resto del turno. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido.
+
+Phase 2: Enemy Projectiles Act (Fase 2: Los Proyectiles Enemigos Actúan)
+Los proyectiles enemigos (disparados por ciertos tipos de enemigos) en el tablero se mueven uno por uno, en orden del proyectil más antiguo al más nuevo (en términos de cuándo se generó el proyectil). El movimiento de cada proyectil enemigo está determinado por el tipo de enemigo que lo disparó. Todos los proyectiles enemigos viajan a su destino final en lugar de teletransportarse allí directamente. Las posibles interacciones entre proyectiles enemigos y otras entidades incluyen:
+* **Colisión con un proyectil amigo**: Hay tres casos a considerar. Primero, si el daño del proyectil amigo es mayor, el proyectil enemigo se retira del tablero. El nuevo daño del proyectil amigo es su daño restado por el daño del proyectil enemigo. Segundo, si el daño del proyectil enemigo es mayor, el proyectil amigo se retira del tablero. El nuevo daño del proyectil enemigo es su daño restado por el daño del proyectil amigo. El proyectil enemigo continúa su viaje a su destino final. Tercero, si los daños de ambos proyectiles son iguales, ambos se retiran del tablero.
+* **Colisión con un proyectil enemigo**: El proyectil estacionario se retira del tablero. El daño del proyectil enemigo en movimiento se suma con el daño del proyectil estacionario. El proyectil enemigo en movimiento continúa su viaje a su destino final.
+* **Colisión con un enemigo**: El proyectil enemigo se retira del tablero. El enemigo es curado: su salud actual se incrementa en el valor de daño del proyectil enemigo. Tenga en cuenta que la armadura no afecta la cantidad curada. Si la salud actual del enemigo es mayor que su salud total después de la curación, establece su salud actual en la salud total.
+* **Colisión con el Starfighter**: El proyectil enemigo se retira del tablero. Supongamos que el proyectil enemigo tiene daño $d$, y el Starfighter tiene salud actual $h$ y valor de armadura $a$. La salud actual del Starfighter se actualiza a: $h - \max(d-a,0)$. Es decir, cuando $a \ge d$ no hay daño para la salud actual. Si la salud actual del Starfighter se vuelve 0 o menos después de la colisión, el Starfighter es destruido y el juego termina. En este caso, establece la salud actual del Starfighter en 0, omite las acciones de los proyectiles enemigos más nuevos y omite el resto del turno. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido.
+
+Phase 3: Starfighter Act (Fase 3: El Starfighter Actúa)
+Primero, definamos la noción de regeneración. El Starfighter tiene un atributo regen denotado por dos números (p. ej., $1/2$): cuando ocurre la regeneración, hay regeneración de salud y energía. Para la regeneración de salud, si la salud actual del Starfighter es menor que la salud total, agrega el primer número del atributo regen a la salud actual. Si la salud actual excede la salud total después del paso anterior, establece la salud actual en la salud total. Si inicialmente, la salud actual excede la salud total mediante el uso de especial, no apliques la regeneración de salud. La regeneración de energía funciona de la misma manera, excepto que se denota por el segundo número del atributo regen. El Starfighter actúa de acuerdo con el comando invocado por el usuario:
+* **pass**: Aplica la regeneración dos veces. El Starfighter no hace nada.
+* **move**: Aplica la regeneración. Resta el costo de moverse de la energía. El costo de energía es el costo de movimiento multiplicado por la cantidad de espacios entre la ubicación actual y la ubicación final (p. ej., para moverse de [0,1] a [1,5], hay $1+4=5$ espacios). La "ubicación final" no significa necesariamente la ubicación especificada, sino donde se detiene el Starfighter. El Starfighter puede ser destruido en su camino hacia la ubicación especificada. Al igual que en la primera versión del proyecto, el Starfighter viaja verticalmente y luego horizontalmente a la ubicación objetivo, interactuando con otras entidades en el camino. Si la salud actual del Starfighter es 0 en cualquier momento, el Starfighter es destruido y el juego termina, lo que significa que el Starfighter no continúa moviéndose al destino objetivo, y las fases restantes del turno se omiten. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido. Las posibles interacciones entre el Starfighter y otras entidades incluyen:
+    * Colisión con un enemigo o un proyectil amigo. El proyectil se retira del tablero. Supongamos que el proyectil tiene daño $d$, y el Starfighter tiene salud actual $h$ y valor de armadura $a$. La salud actual del Starfighter se actualiza a: $h - \max(d-a, 0)$.
+    * Colisión con un enemigo. El enemigo es destruido y se retira del tablero. Supongamos que el enemigo tiene salud actual $eh$, y el Starfighter tiene salud actual $sh$. La salud actual del Starfighter se actualiza a: $sh-eh$ (es decir, la armadura no juega ningún papel).
+    * Para ambos casos de colisión anteriores, si la salud actual del Starfighter se vuelve 0 o menos después de la colisión, el Starfighter es destruido y el juego termina. En este caso, establece la salud actual del Starfighter en 0 y omite el resto del turno. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido.
+* **fire**: Aplica la regeneración. Resta el costo de disparar y genera proyectiles (amigos) según el arma con la que está equipado el Starfighter. El orden de generación de proyectiles está determinado por la fila en la que se generan: generando primero los proyectiles más cercanos a la fila A (o lo que es equivalente, generando los proyectiles de arriba a abajo del tablero). Las posibles interacciones entre los proyectiles amigos generados y otras entidades incluyen:
+    * Generación en una ubicación que tiene un proyectil enemigo. Hay tres casos a considerar. Primero, si el daño del proyectil enemigo es mayor, el proyectil amigo se retira del tablero. El nuevo daño del proyectil enemigo es su daño restado por el daño del proyectil amigo. Segundo, si el daño del proyectil amigo es mayor, el proyectil enemigo se retira del tablero. El nuevo daño del proyectil amigo es su daño restado por el daño del proyectil enemigo. Tercero, si los daños de ambos proyectiles son iguales, ambos se retiran del tablero. Para el primer y tercer caso, aunque el proyectil amigo se retira del tablero después de generarse, se le debe asociar un ID.
+    * Generación en una ubicación que tiene un proyectil amigo. El proyectil que ya está en esa ubicación se retira del tablero. El daño del nuevo proyectil amigo que se genera se suma con el daño del proyectil retirado.
+    * Generación en una ubicación que tiene un enemigo. El proyectil amigo se retira del tablero. Supongamos que el proyectil amigo tiene daño $d$, y el enemigo tiene salud actual $h$ y valor de armadura $a$. La salud actual del enemigo se actualiza a: $h - \max(d-a,0)$. Es decir, cuando $a \ge d$ no hay daño para la salud actual. Si la salud actual del enemigo se vuelve 0 o menos, entonces después de la colisión, el enemigo es destruido y se retira del tablero. Aunque el proyectil amigo se retira del tablero después de generarse, se le debe asociar un ID.
+    * Aunque no es una interacción, si el proyectil amigo se genera fuera del tablero, no tienes que rastrearlo, pero necesita un ID para generar mensajes de salida.
+* **special**: Aplica la regeneración. Resta el costo por usar el especial. Lo que sucede depende del especial que tenga el Starfighter.
+
+Phase 4: Enemy Vision Update (Fase 4: Actualización de Visión del Enemigo)
+Actualiza los atributos seen by Starfighter y can see Starfighter para cada enemigo que todavía esté en el tablero:
+* Para **seen by Starfighter**, establece en *true* si la suma del desplazamiento horizontal y vertical entre la ubicación del enemigo y la ubicación del Starfighter es menor o igual a la visión del Starfighter. Establece en *false* en caso contrario.
+* Para **can see Starfighter**, establece en *true* si la suma del desplazamiento horizontal y vertical entre la ubicación del enemigo y la ubicación del Starfighter es menor o igual a la visión del enemigo. Establece en *false* en caso contrario.
+
+Phase 5: Enemies Act (Fase 5: Los Enemigos Actúan)
+Dependiendo de la acción del Starfighter, ciertos enemigos pueden adelantarse a sus acciones. Todas las acciones preventivas para los enemigos en el tablero van primero. El orden es del enemigo generado más antiguo al más nuevo en el tablero. Hay dos posibles consecuencias de cada acción preventiva. Primero, una acción preventiva puede no finalizar el turno del enemigo, lo que significa que puede volver a actuar más tarde. Segundo, una acción preventiva puede hacer que el turno del enemigo termine, lo que funciona de la misma manera que una acción normal no preventiva (ver el siguiente punto). Después de las acciones preventivas, todos los enemigos en el tablero cuyo turno no terminó actuarán en orden del más antiguo al más nuevo generado en el tablero. La forma en que actúa un enemigo depende de si ve al Starfighter o no y del tipo de enemigo que es. La acción de un enemigo se puede generalizar como la siguiente secuencia de acciones:
+* Regeneración, que funciona de la misma manera que la regeneración del Starfighter. La única diferencia es que no hay regeneración de energía para un enemigo.
+* Movimiento. El enemigo intentará moverse a la ubicación objetivo. Si el camino por el que va contiene otro enemigo, el enemigo se detendrá 1 espacio antes de golpear a ese enemigo, mientras sigue interactuando con otras entidades de la misma manera que las interacciones enemigas al generarse en el camino hacia allí (ver abajo). De lo contrario, viaja por el camino, interactuando con otras entidades de la misma manera que las interacciones enemigas al generarse, deteniéndose solo cuando el enemigo es destruido (y retirado del tablero) o está en la ubicación objetivo. No hay penalización si el enemigo escapa (se sale del tablero), y un enemigo que escapa no se considera destruido a efectos de puntuación.
+* Si el enemigo todavía está en el tablero, puede disparar o generar enemigos. Recuerde que cuando un enemigo dispara, genera proyectiles enemigos.
+    * La generación de proyectiles enemigos interactúa con las otras entidades de la misma manera que la generación de enemigos (descrita más adelante), excepto que la ubicación objetivo es donde se generan.
+    * La generación de enemigos interactúa con las otras entidades como se describe a continuación (generación de enemigos). Todavía se debe asignar un ID si la ubicación de generación está fuera del tablero. Al igual que los enemigos que se generan naturalmente, un enemigo no se generará en una ubicación ocupada por otro enemigo. Las entidades generadas no actúan en el turno en que se generan.
+
+Si la salud actual del Starfighter se vuelve 0 en cualquier momento, el Starfighter es destruido y el juego termina. En este caso, establece la salud actual del Starfighter en 0, finaliza la acción del enemigo actual, omite las acciones de otros enemigos más nuevos y omite el resto del turno. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido.
+
+Phase 6: Enemy Vision Update (Fase 6: Actualización de Visión del Enemigo)
+Igual que la Fase 4. Tenga en cuenta que estos atributos **NO** se modifican en absoluto en la Fase 5 después de que cada enemigo actúa por simplicidad.
+
+Phase 7: Enemy Spawn (Fase 7: Generación de Enemigos)
+Los enemigos se generan aleatoriamente. Aunque eres libre de decidir cómo se implementa la generación aleatoria de enemigos, una posible implementación puede basarse en los siguientes pasos:
+* Decidir aleatoriamente si un enemigo se va a generar o no.
+* Si se va a generar un enemigo, generar aleatoriamente una posición en el tablero donde generar el enemigo.
+* Si se va a generar un enemigo, decidir aleatoriamente qué tipo de enemigo se va a generar.
+
+Puedes implementar tus propios mecanismos para hacer que algunos tipos de enemigos sean más probables que otros, y hacerlo parte de tu etapa de configuración del juego. Las posibles interacciones entre el enemigo generado y otras entidades incluyen:
+* Generación en una ubicación ocupada por un proyectil amigo. El proyectil amigo se retira del tablero. Supongamos que el proyectil amigo tiene daño $d$, y el enemigo tiene salud actual $h$ y valor de armadura $a$. La salud actual del enemigo se actualiza a: $h - \max(d-a,0)$. Es decir, cuando $a \ge d$, no hay daño para la salud actual. Si la salud actual del enemigo se vuelve 0 o menos, entonces después de la colisión, el enemigo es destruido y se retira del tablero.
+* Generación en una ubicación ocupada por un proyectil enemigo. El proyectil enemigo se retira del tablero. El enemigo es curado: su salud actual se incrementa en el valor de daño del proyectil enemigo. Tenga en cuenta que la armadura no afecta la cantidad curada. Si la salud actual del enemigo es mayor que su salud total después de la curación, establece su salud actual en la salud total.
+* Generación en una ubicación ocupada por el Starfighter. El enemigo es destruido y se retira del tablero. Supongamos que el enemigo tiene salud actual $eh$, y el Starfighter tiene salud actual $sh$. La salud actual del Starfighter se actualiza a: $sh-eh$ (es decir, la armadura no juega ningún papel). Si la salud actual del Starfighter se vuelve 0 o menos después de la colisión, el Starfighter es destruido y el juego termina. En este caso, establece la salud actual del Starfighter en 0. Cambia el símbolo del Starfighter en el tablero a una **X** y muestra el estado cuando el Starfighter fue destruido.
+
+Game Over (Fin del Juego)
+Cuando está en el juego, la forma en que un juego puede terminar es si el usuario utiliza el comando abort. Otra forma es si la salud actual del Starfighter se reduce a 0 y, por lo tanto, es destruido.
+
+Game Won (Juego Ganado)
+No se puede ganar un juego. Un usuario puede jugar indefinidamente siempre que el juego no haya terminado.

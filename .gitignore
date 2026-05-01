@@ -1,0 +1,20 @@
+.gradle/
+build/
+bin/
+.idea/g
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Compilados y salidas comunes
+*.class
+out/
+
+# Eclipse
+.project
+.classpath
+.settings/
+
+# Asegurar el wrapper de Gradle en el repo
+!gradle/wrapper/gradle-wrapper.jar
